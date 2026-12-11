@@ -26,27 +26,27 @@ get_file_lines :: proc(
 	return strings.split_lines(string(data)), nil
 }
 
-lines_contain_cond :: proc(lines: []string, words: []string, is_and: bool) -> []N_Line {
+lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N_Line {
 	res: [dynamic]N_Line
 
 	outer: for line, i in lines {
-		c := is_and
+		c := !is_or
 
 		for w in words {
-			if is_and {
-				c = c && strings.contains(line, w)
-				if !c {
-					continue outer
-				}
-			} else {
+			if is_or {
 				c = c || strings.contains(line, w)
 				if c {
 					break
 				}
+			} else {
+				c = c && strings.contains(line, w)
+				if !c {
+					continue outer
+				}
 			}
 		}
 
-		if !is_and && !c {
+		if is_or && !c {
 			continue outer
 		}
 
@@ -84,7 +84,7 @@ main :: proc() {
 				lines, _ := get_file_lines(match)
 				defer delete(lines)
 
-				n_lines := lines_contain_cond(lines, opt.overflow[:], !opt.is_or)
+				n_lines := lines_contain_cond(lines, opt.overflow[:], opt.is_or)
 				defer delete(n_lines)
 
 				for nl in n_lines {
