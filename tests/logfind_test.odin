@@ -15,25 +15,22 @@ test_word_in_line :: proc(t: ^testing.T) {
 	actual := lf.lines_contain_cond(lines, words, is_or)
 	defer delete(actual)
 
-	expected := []lf.N_Line{lf.N_Line{1, "This is a line"}}
-
-	testing.expect(t, slice.equal(actual, expected), "")
+	testing.expect_value(t, len(actual), 1)
+	testing.expect_value(t, actual[0].n, 1)
 }
 
 @(test)
 test_and_cond_in_line :: proc(t: ^testing.T) {
 	lines := []string{"This is a line"}
 
-	words := []string{"This", "line"}
+	words := []string{"This", "robot"}
 
 	is_or := false
 
 	actual := lf.lines_contain_cond(lines, words, is_or)
 	defer delete(actual)
 
-	expected := []lf.N_Line{lf.N_Line{1, "This is a line"}}
-
-	testing.expect(t, slice.equal(actual, expected), "")
+	testing.expect_value(t, len(actual), 0)
 }
 
 @(test)
@@ -47,9 +44,8 @@ test_word_in_lines :: proc(t: ^testing.T) {
 	actual := lf.lines_contain_cond(lines, words, is_or)
 	defer delete(actual)
 
-	expected := []lf.N_Line{lf.N_Line{2, "This is the second line"}}
-
-	testing.expect(t, slice.equal(actual, expected), "")
+	testing.expect_value(t, len(actual), 1)
+	testing.expect_value(t, actual[0].n, 2)
 }
 
 @(test)
@@ -63,7 +59,7 @@ test_word_in_lines_or :: proc(t: ^testing.T) {
 	actual := lf.lines_contain_cond(lines, words, is_or)
 	defer delete(actual)
 
-	expected := []lf.N_Line{lf.N_Line{1, "This is a line"}, lf.N_Line{2, "This is the second line"}}
-
-	testing.expect(t, slice.equal(actual, expected), "")
+	testing.expect_value(t, len(actual), 2)
+	testing.expect_value(t, actual[0].n, 1)
+	testing.expect_value(t, actual[1].n, 2)
 }

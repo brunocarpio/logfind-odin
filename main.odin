@@ -4,10 +4,24 @@ import "core:flags"
 import "core:fmt"
 import "core:os"
 import "core:strings"
+import "core:terminal/ansi"
 
 N_Line :: struct {
 	n: int, // line number
 	s: string,
+}
+
+color :: proc(text: any, codes: string, allocator := context.temp_allocator) -> string {
+	return fmt.aprintf(
+		"%s%s%s%v%s%s",
+		ansi.CSI,
+		codes,
+		ansi.SGR,
+		text,
+		ansi.CSI,
+		ansi.RESET + ansi.SGR,
+		allocator = allocator,
+	)
 }
 
 get_file_lines :: proc(
@@ -32,14 +46,19 @@ lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N
 	outer: for line, i in lines {
 		c := !is_or
 
+		ml: string
+		w_a: bool
+
 		for w in words {
+			ml, w_a = strings.replace(line, w, color(w, ansi.FG_RED), 1)
+
 			if is_or {
-				c = c || strings.contains(line, w)
+				c = c || w_a
 				if c {
 					break
 				}
 			} else {
-				c = c && strings.contains(line, w)
+				c = c && w_a
 				if !c {
 					continue outer
 				}
@@ -52,7 +71,7 @@ lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N
 
 		nl := N_Line {
 			n = i + 1,
-			s = line,
+			s = ml,
 		}
 
 		append(&res, nl)
@@ -87,9 +106,14 @@ main :: proc() {
 				n_lines := lines_contain_cond(lines, opt.overflow[:], opt.is_or)
 				defer delete(n_lines)
 
-				for nl in n_lines {
-					fmt.printfln("%s: %d: %s", match, nl.n, nl.s)
+				if len(n_lines) > 0 {
+					fmt.println(color(match, ansi.FG_MAGENTA))
+
+					for nl in n_lines {
+						fmt.printfln("%s: %s", color(nl.n, ansi.FG_GREEN), nl.s)
+					}
 				}
+
 			}
 		}
 	}
