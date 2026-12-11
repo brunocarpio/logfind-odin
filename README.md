@@ -19,7 +19,8 @@ odin build .
 ./logfind pattern line
 
 Output:
-main.odin: 79: 	patterns, _ := get_file_lines(".logfind")
+main.odin
+94: 	patterns, _ := get_file_lines(".logfind")
 ```
 
 
@@ -28,19 +29,24 @@ main.odin: 79: 	patterns, _ := get_file_lines(".logfind")
 ./logfind -o pattern line
 
 Output:
-main.odin: 9: 	n: int, // line number
-main.odin: 13: get_file_lines :: proc(
-main.odin: 26: 	return strings.split_lines(string(data)), nil
-main.odin: 29: lines_contain_cond :: proc(
-main.odin: 30: 	lines: []string,
-main.odin: 36: 	outer: for line, i in lines {
-main.odin: 41: 				c = c && strings.contains(line, w)
-main.odin: 46: 				c = c || strings.contains(line, w)
-main.odin: 59: 			s = line,
-main.odin: 79: 	patterns, _ := get_file_lines(".logfind")
-main.odin: 81: 	for pattern in patterns {
-main.odin: 82: 		matches, _ := os.glob(pattern)
-main.odin: 87: 				lines, _ := get_file_lines(match)
-main.odin: 89: 				n_lines := lines_contain_cond(lines, opt.overflow, !opt.is_or)
-main.odin: 91: 				for nl in n_lines {
+main.odin
+10: 	n: int, // line number
+27: get_file_lines :: proc(
+40: 	return strings.split_lines(string(data)), nil
+43: lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N_Line {
+46: 	outer: for line, i in lines {
+53: 			ml, w_a = strings.replace(line, w, color(w, ansi.FG_RED), 1)
+94: 	patterns, _ := get_file_lines(".logfind")
+95: 	defer delete(patterns)
+97: 	for pattern in patterns {
+98: 		matches, _ := os.glob(pattern)
+103: 				lines, _ := get_file_lines(match)
+104: 				defer delete(lines)
+106: 				n_lines := lines_contain_cond(lines, opt.overflow[:], opt.is_or)
+107: 				defer delete(n_lines)
+109: 				if len(n_lines) > 0 {
+112: 					for nl in n_lines {
 ```
+
+### Screenshot of search results
+![A screenshot of a sample search with logfind](assets/search_results.png)
