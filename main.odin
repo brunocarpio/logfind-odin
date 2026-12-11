@@ -26,11 +26,7 @@ get_file_lines :: proc(
 	return strings.split_lines(string(data)), nil
 }
 
-lines_contain_cond :: proc(
-	lines: []string,
-	words: [dynamic]string,
-	is_and: bool,
-) -> [dynamic]N_Line {
+lines_contain_cond :: proc(lines: []string, words: []string, is_and: bool) -> []N_Line {
 	res: [dynamic]N_Line
 
 	outer: for line, i in lines {
@@ -62,7 +58,7 @@ lines_contain_cond :: proc(
 		append(&res, nl)
 	}
 
-	return res
+	return res[:]
 }
 
 main :: proc() {
@@ -77,6 +73,7 @@ main :: proc() {
 	seen_file: map[string]bool
 
 	patterns, _ := get_file_lines(".logfind")
+	defer delete(patterns)
 
 	for pattern in patterns {
 		matches, _ := os.glob(pattern)
@@ -85,8 +82,10 @@ main :: proc() {
 				seen_file[match] = true
 
 				lines, _ := get_file_lines(match)
+				defer delete(lines)
 
-				n_lines := lines_contain_cond(lines, opt.overflow, !opt.is_or)
+				n_lines := lines_contain_cond(lines, opt.overflow[:], !opt.is_or)
+				defer delete(n_lines)
 
 				for nl in n_lines {
 					fmt.printfln("%s: %d: %s", match, nl.n, nl.s)
