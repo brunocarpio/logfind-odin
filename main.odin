@@ -111,8 +111,11 @@ main :: proc() {
 			log.errorf("error matching pattern %s: %v", pattern, err)
 			os.exit(1)
 		}
-		for match in matches {
-			if match not_in seen_file {
+
+		for &match in matches {
+			match = strings.trim_space(match)
+
+			if len(match) > 0 && match not_in seen_file {
 				seen_file[match] = true
 
 				lines, err := get_file_lines(match)
