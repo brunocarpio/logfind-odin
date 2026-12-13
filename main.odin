@@ -2,7 +2,6 @@ package logfind
 
 import "core:flags"
 import "core:fmt"
-import "core:log"
 import "core:os"
 import "core:strings"
 import "core:terminal/ansi"
@@ -94,13 +93,11 @@ main :: proc() {
 
 	flags.parse_or_exit(&opt, os.args, .Unix)
 
-	context.logger = log.create_console_logger()
-
 	seen_file: map[string]bool
 
 	patterns, err := get_file_lines(".logfind")
 	if err != nil {
-		log.error("error reading logfind file:", err)
+		fmt.eprintln("error reading logfind file:", err)
 		os.exit(1)
 	}
 	defer delete(patterns)
@@ -108,7 +105,7 @@ main :: proc() {
 	for pattern in patterns {
 		matches, err := os.glob(pattern)
 		if err != nil {
-			log.errorf("error matching pattern %s: %v", pattern, err)
+			fmt.eprintfln("error matching pattern %s: %v", pattern, err)
 			os.exit(1)
 		}
 
@@ -120,7 +117,7 @@ main :: proc() {
 
 				lines, err := get_file_lines(match)
 				if err != nil {
-					log.errorf("error reading file %s: %v", match, err)
+					fmt.eprintfln("error reading file %s: %v", match, err)
 					os.exit(1)
 				}
 				defer delete(lines)
