@@ -2,6 +2,7 @@ package logfind
 
 import "core:flags"
 import "core:fmt"
+import "core:log"
 import "core:os"
 import "core:strings"
 import "core:terminal/ansi"
@@ -31,15 +32,12 @@ get_file_lines :: proc(
 	allocator := context.allocator,
 	loc := #caller_location,
 ) -> (
-	[]string,
-	os.Error,
+	lines: []string,
+	err: os.Error,
 ) {
-	data, err := os.read_entire_file(filename, allocator, loc)
-	if err != nil {
-		return nil, err
-	}
-
-	return strings.split_lines(string(data)), nil
+	data := os.read_entire_file(filename, allocator, loc) or_return
+	lines = strings.split_lines(string(data))
+	return
 }
 
 lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N_Line {
@@ -96,18 +94,32 @@ main :: proc() {
 
 	flags.parse_or_exit(&opt, os.args, .Unix)
 
+	context.logger = log.create_console_logger()
+
 	seen_file: map[string]bool
 
-	patterns, _ := get_file_lines(".logfind")
+	patterns, err := get_file_lines(".logfind")
+	if err != nil {
+		log.error("error reading logfind file:", err)
+		os.exit(1)
+	}
 	defer delete(patterns)
 
 	for pattern in patterns {
-		matches, _ := os.glob(pattern)
+		matches, err := os.glob(pattern)
+		if err != nil {
+			log.errorf("error matching pattern %s: %v", pattern, err)
+			os.exit(1)
+		}
 		for match in matches {
 			if match not_in seen_file {
 				seen_file[match] = true
 
-				lines, _ := get_file_lines(match)
+				lines, err := get_file_lines(match)
+				if err != nil {
+					log.errorf("error reading file %s: %v", match, err)
+					os.exit(1)
+				}
 				defer delete(lines)
 
 				n_lines := lines_contain_cond(lines, opt.overflow[:], opt.is_or)
