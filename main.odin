@@ -6,9 +6,11 @@ import "core:os"
 import "core:strings"
 import "core:terminal/ansi"
 
+HL_COLOR :: ansi.BOLD + ";" + ansi.FG_COLOR_24_BIT + ";255;51;51"
+
 N_Line :: struct {
 	n: int, // line number
-	s: string,
+	s: string, // deallocate TODO
 }
 
 color :: proc(text: any, codes: string, allocator := context.temp_allocator) -> string {
@@ -46,19 +48,19 @@ lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N
 	outer: for line, i in lines {
 		c := !is_or
 
-		ml: string
-		w_a: bool
+		words_found: [dynamic]string
+		defer delete(words_found)
 
 		for w in words {
-			ml, w_a = strings.replace(line, w, color(w, ansi.FG_RED), 1)
+			found := strings.contains(line, w)
+			if found {
+				append(&words_found, w)
+			}
 
 			if is_or {
-				c = c || w_a
-				if c {
-					break
-				}
+				c = c || found
 			} else {
-				c = c && w_a
+				c = c && found
 				if !c {
 					continue outer
 				}
@@ -69,9 +71,14 @@ lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N
 			continue outer
 		}
 
+		ml := line
+		for w in words_found {
+			ml, _ = strings.replace_all(ml, w, color(w, HL_COLOR), context.temp_allocator)
+		}
+
 		nl := N_Line {
 			n = i + 1,
-			s = ml,
+			s = strings.clone(ml),
 		}
 
 		append(&res, nl)

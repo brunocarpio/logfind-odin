@@ -12,11 +12,14 @@ test_word_in_line :: proc(t: ^testing.T) {
 
 	is_or := false
 
-	actual := lf.lines_contain_cond(lines, words, is_or)
-	defer delete(actual)
+	n_lines := lf.lines_contain_cond(lines, words, is_or)
+	for nl in n_lines {
+		defer delete(nl.s)
+	}
+	defer delete(n_lines)
 
-	testing.expect_value(t, len(actual), 1)
-	testing.expect_value(t, actual[0].n, 1)
+	testing.expect_value(t, len(n_lines), 1)
+	testing.expect_value(t, n_lines[0].n, 1)
 }
 
 @(test)
@@ -27,10 +30,13 @@ test_and_cond_in_line :: proc(t: ^testing.T) {
 
 	is_or := false
 
-	actual := lf.lines_contain_cond(lines, words, is_or)
-	defer delete(actual)
+	n_lines := lf.lines_contain_cond(lines, words, is_or)
+	for nl in n_lines {
+		defer delete(nl.s)
+	}
+	defer delete(n_lines)
 
-	testing.expect_value(t, len(actual), 0)
+	testing.expect_value(t, len(n_lines), 0)
 }
 
 @(test)
@@ -41,11 +47,14 @@ test_word_in_lines :: proc(t: ^testing.T) {
 
 	is_or := false
 
-	actual := lf.lines_contain_cond(lines, words, is_or)
-	defer delete(actual)
+	n_lines := lf.lines_contain_cond(lines, words, is_or)
+	for nl in n_lines {
+		defer delete(nl.s)
+	}
+	defer delete(n_lines)
 
-	testing.expect_value(t, len(actual), 1)
-	testing.expect_value(t, actual[0].n, 2)
+	testing.expect_value(t, len(n_lines), 1)
+	testing.expect_value(t, n_lines[0].n, 2)
 }
 
 @(test)
@@ -56,10 +65,13 @@ test_word_in_lines_or :: proc(t: ^testing.T) {
 
 	is_or := true
 
-	actual := lf.lines_contain_cond(lines, words, is_or)
-	defer delete(actual)
+	n_lines := lf.lines_contain_cond(lines, words, is_or)
+	for nl in n_lines {
+		defer delete(nl.s)
+	}
+	defer delete(n_lines)
 
-	testing.expect_value(t, len(actual), 2)
-	testing.expect_value(t, actual[0].n, 1)
-	testing.expect_value(t, actual[1].n, 2)
+	testing.expect_value(t, len(n_lines), 2)
+	testing.expect_value(t, n_lines[0].n, 1)
+	testing.expect_value(t, n_lines[1].n, 2)
 }
