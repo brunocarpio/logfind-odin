@@ -39,6 +39,29 @@ get_file_lines :: proc(
 	return
 }
 
+expand_patterns :: proc(patterns: []string) -> (file_matches: []string, err: os.Error) {
+	tmp_array: [dynamic]string
+
+	for p in patterns {
+		if len(p) == 0 {
+			continue
+		}
+
+		matches := os.glob(p) or_return
+
+		for m in matches {
+			trimmed := strings.trim_space(m)
+			if len(trimmed) > 0 {
+				append(&tmp_array, trimmed)
+			}
+		}
+	}
+
+	file_matches = tmp_array[:]
+
+	return
+}
+
 lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N_Line {
 	res: [dynamic]N_Line
 
@@ -93,47 +116,45 @@ main :: proc() {
 
 	flags.parse_or_exit(&opt, os.args, .Unix)
 
-	seen_file: map[string]bool
+	patterns, file_matches: []string
+	err: os.Error
 
-	patterns, err := get_file_lines(".logfind")
+	patterns, err = get_file_lines(".logfind")
 	if err != nil {
 		fmt.eprintln("error reading logfind file:", err)
 		os.exit(1)
 	}
 	defer delete(patterns)
 
-	for pattern in patterns {
-		matches, err := os.glob(pattern)
+	file_matches, err = expand_patterns(patterns)
+	if err != nil {
+		fmt.eprintln("error expanding pattern glob:", err)
+		os.exit(1)
+	}
+	defer delete(file_matches)
+
+	cond_match: int
+	for match in file_matches {
+		lines, err := get_file_lines(match)
 		if err != nil {
-			fmt.eprintfln("error matching pattern %s: %v", pattern, err)
+			fmt.eprintfln("error reading file %s: %v", match, err)
 			os.exit(1)
 		}
+		defer delete(lines)
 
-		for &match in matches {
-			match = strings.trim_space(match)
+		n_lines := lines_contain_cond(lines, opt.overflow[:], opt.is_or)
+		defer delete(n_lines)
 
-			if len(match) > 0 && match not_in seen_file {
-				seen_file[match] = true
+		if len(n_lines) > 0 {
+			if cond_match > 0 {fmt.println("")}
+			fmt.println(color(match, ansi.FG_MAGENTA))
 
-				lines, err := get_file_lines(match)
-				if err != nil {
-					fmt.eprintfln("error reading file %s: %v", match, err)
-					os.exit(1)
-				}
-				defer delete(lines)
+			cond_match += 1
 
-				n_lines := lines_contain_cond(lines, opt.overflow[:], opt.is_or)
-				defer delete(n_lines)
-
-				if len(n_lines) > 0 {
-					fmt.println(color(match, ansi.FG_MAGENTA))
-
-					for nl in n_lines {
-						fmt.printfln("%s: %s", color(nl.n, ansi.FG_GREEN), nl.s)
-					}
-				}
-
+			for nl in n_lines {
+				fmt.printfln("%s: %s", color(nl.n, ansi.FG_GREEN), nl.s)
 			}
 		}
+
 	}
 }
