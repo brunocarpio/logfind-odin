@@ -3,6 +3,7 @@ package logfind
 import "core:flags"
 import "core:fmt"
 import "core:os"
+import "core:slice"
 import "core:strings"
 import "core:terminal/ansi"
 
@@ -40,7 +41,7 @@ get_file_lines :: proc(
 }
 
 expand_patterns :: proc(patterns: []string) -> (file_matches: []string, err: os.Error) {
-	tmp_array: [dynamic]string
+	tmp_array := make([dynamic]string, context.temp_allocator)
 
 	for p in patterns {
 		if len(p) == 0 {
@@ -57,19 +58,18 @@ expand_patterns :: proc(patterns: []string) -> (file_matches: []string, err: os.
 		}
 	}
 
-	file_matches = tmp_array[:]
+	file_matches = slice.clone(tmp_array[:])
 
 	return
 }
 
 lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N_Line {
-	res: [dynamic]N_Line
+	res := make([dynamic]N_Line, context.temp_allocator)
 
 	outer: for line, i in lines {
 		c := !is_or
 
-		words_found: [dynamic]string
-		defer delete(words_found)
+		words_found := make([dynamic]string, context.temp_allocator)
 
 		for w in words {
 			found := strings.contains(line, w)
@@ -91,20 +91,22 @@ lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N
 			continue outer
 		}
 
-		ml := line
+		buf := new(strings.Builder, context.temp_allocator)
+		fmt.sbprint(buf, line)
+
 		for w in words_found {
-			ml, _ = strings.replace_all(ml, w, color(w, HL_COLOR), context.temp_allocator)
+			strings.builder_replace_all(buf, w, color(w, HL_COLOR))
 		}
 
 		nl := N_Line {
 			n = i + 1,
-			s = strings.clone(ml),
+			s = strings.to_string(buf^),
 		}
 
 		append(&res, nl)
 	}
 
-	return res[:]
+	return slice.clone(res[:])
 }
 
 main :: proc() {
@@ -155,6 +157,5 @@ main :: proc() {
 				fmt.printfln("%s: %s", color(nl.n, ansi.FG_GREEN), nl.s)
 			}
 		}
-
 	}
 }
