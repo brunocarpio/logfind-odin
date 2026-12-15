@@ -104,8 +104,8 @@ lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N
 
 main :: proc() {
 	Options :: struct {
-		is_or:    bool `args:"name=o"`,
-		overflow: [dynamic]string `args:""`,
+		is_or:    bool `args:"name=o" usage:"Match any of word instead of all words"`,
+		overflow: [dynamic]string `usage:"Words to search for"`,
 	}
 	opt: Options
 
