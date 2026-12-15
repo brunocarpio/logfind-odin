@@ -12,6 +12,7 @@ HL_COLOR :: ansi.BOLD + ";" + ansi.FG_COLOR_24_BIT + ";255;51;51"
 N_Line :: struct {
 	n: int, // line number
 	s: string, // line string
+	w: []string, // line words matching
 }
 
 color :: proc(text: any, codes: string, allocator := context.temp_allocator) -> string {
@@ -84,22 +85,75 @@ lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N
 			continue outer
 		}
 
-		buf := new(strings.Builder, context.temp_allocator)
-		fmt.sbprint(buf, line)
-
-		for w in words_found {
-			strings.builder_replace_all(buf, w, color(w, HL_COLOR))
-		}
-
 		nl := N_Line {
 			n = i + 1,
-			s = strings.to_string(buf^),
+			s = line,
+			w = slice.clone(words_found[:]),
 		}
 
 		append(&res, nl)
 	}
 
 	return slice.clone(res[:])
+}
+
+print_results :: proc(file_to_lines: map[string][]N_Line, is_tty: bool) {
+	i: int
+
+	for filename, nlines in file_to_lines {
+		if is_tty {
+			fmt.println(color(filename, ansi.FG_MAGENTA))
+			for nl in nlines {
+				sb := strings.builder_make()
+				defer strings.builder_destroy(&sb)
+
+				strings.write_string(&sb, nl.s)
+
+				for w in nl.w {
+					strings.builder_replace_all(&sb, w, color(w, HL_COLOR))
+				}
+
+				fmt.printfln("%s:%s", color(nl.n, ansi.FG_GREEN), fmt.sbprint(&sb))
+			}
+			if len(file_to_lines) > 2 && i < len(file_to_lines) - 1 {
+				fmt.println()
+			}
+		} else {
+			for nl in nlines {
+				fmt.printfln("%s:%s", filename, nl.s)
+			}
+		}
+		i += 1
+	}
+}
+
+map_file_to_lines :: proc(
+	filenames: []string,
+	words: []string,
+	is_or: bool,
+) -> (
+	file_to_lines: map[string][]N_Line,
+	err: os.Error,
+) {
+	for f in filenames {
+		l := get_file_lines(f) or_return
+		defer delete(l)
+
+		nlines := lines_contain_cond(l, words, is_or)
+
+		if len(nlines) > 0 {
+			file_to_lines[f] = nlines
+		}
+	}
+
+	return
+}
+
+delete_nlines :: proc(nlines: []N_Line) {
+	for nl in nlines {
+		delete(nl.w)
+	}
+	delete(nlines)
 }
 
 main :: proc() {
@@ -113,7 +167,10 @@ main :: proc() {
 
 	defer delete(opt.overflow)
 
-	patterns, file_matches: []string
+	is_tty := os.is_tty(os.stdout)
+
+	patterns, filenames: []string
+	file_to_lines: map[string][]N_Line
 	err: os.Error
 
 	patterns, err = get_file_lines(".logfind")
@@ -123,35 +180,23 @@ main :: proc() {
 	}
 	defer delete(patterns)
 
-	file_matches, err = expand_patterns(patterns)
+	filenames, err = expand_patterns(patterns)
 	if err != nil {
 		fmt.eprintln("error expanding pattern glob:", err)
 		os.exit(1)
 	}
-	defer delete(file_matches)
+	defer delete(filenames)
 
-	cond_match: int
-	for match in file_matches {
-		lines, err := get_file_lines(match)
-		if err != nil {
-			fmt.eprintfln("error reading file %s: %v", match, err)
-			os.exit(1)
-		}
-		defer delete(lines)
+	file_to_lines, err = map_file_to_lines(filenames, opt.overflow[:], opt.is_or)
+	if err != nil {
+		fmt.eprintln("error matching lines:", err)
+		os.exit(1)
+	}
+	defer delete(file_to_lines)
 
-		n_lines := lines_contain_cond(lines, opt.overflow[:], opt.is_or)
-		defer delete(n_lines)
+	print_results(file_to_lines, is_tty)
 
-		if len(n_lines) > 0 {
-			if cond_match > 0 {fmt.println("")}
-			fmt.println(color(match, ansi.FG_MAGENTA))
-
-			cond_match += 1
-
-			for nl in n_lines {
-				fmt.printfln("%s: %s", color(nl.n, ansi.FG_GREEN), nl.s)
-				delete(nl.s)
-			}
-		}
+	for f, nlines in file_to_lines {
+		delete_nlines(nlines)
 	}
 }

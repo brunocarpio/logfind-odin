@@ -14,7 +14,7 @@ test_word_in_line :: proc(t: ^testing.T) {
 
 	n_lines := lf.lines_contain_cond(lines, words, is_or)
 	for nl in n_lines {
-		defer delete(nl.s)
+		defer delete(nl.w)
 	}
 	defer delete(n_lines)
 
@@ -32,7 +32,7 @@ test_and_cond_in_line :: proc(t: ^testing.T) {
 
 	n_lines := lf.lines_contain_cond(lines, words, is_or)
 	for nl in n_lines {
-		defer delete(nl.s)
+		defer delete(nl.w)
 	}
 	defer delete(n_lines)
 
@@ -49,7 +49,7 @@ test_word_in_lines :: proc(t: ^testing.T) {
 
 	n_lines := lf.lines_contain_cond(lines, words, is_or)
 	for nl in n_lines {
-		defer delete(nl.s)
+		defer delete(nl.w)
 	}
 	defer delete(n_lines)
 
@@ -67,7 +67,7 @@ test_word_in_lines_or :: proc(t: ^testing.T) {
 
 	n_lines := lf.lines_contain_cond(lines, words, is_or)
 	for nl in n_lines {
-		defer delete(nl.s)
+		defer delete(nl.w)
 	}
 	defer delete(n_lines)
 
