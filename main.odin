@@ -15,19 +15,6 @@ N_Line :: struct {
 	w: []string, // line words matching
 }
 
-color :: proc(text: any, codes: string, allocator := context.temp_allocator) -> string {
-	return fmt.aprintf(
-		"%s%s%s%v%s%s",
-		ansi.CSI,
-		codes,
-		ansi.SGR,
-		text,
-		ansi.CSI,
-		ansi.RESET + ansi.SGR,
-		allocator = allocator,
-	)
-}
-
 get_file_lines :: proc(filename: string) -> (lines: []string, err: os.Error) {
 	data := os.read_entire_file(filename, context.temp_allocator) or_return
 	lines = strings.split_lines(string(data))
@@ -102,7 +89,7 @@ print_results :: proc(file_to_lines: map[string][]N_Line, is_tty: bool) {
 
 	for filename, nlines in file_to_lines {
 		if is_tty {
-			fmt.println(color(filename, ansi.FG_MAGENTA))
+			fmt.println(ansi.color(filename, ansi.FG_MAGENTA))
 			for nl in nlines {
 				sb := strings.builder_make()
 				defer strings.builder_destroy(&sb)
@@ -110,10 +97,10 @@ print_results :: proc(file_to_lines: map[string][]N_Line, is_tty: bool) {
 				strings.write_string(&sb, nl.s)
 
 				for w in nl.w {
-					strings.builder_replace_all(&sb, w, color(w, HL_COLOR))
+					strings.builder_replace_all(&sb, w, ansi.color(w, HL_COLOR))
 				}
 
-				fmt.printfln("%s:%s", color(nl.n, ansi.FG_GREEN), fmt.sbprint(&sb))
+				fmt.printfln("%s:%s", ansi.color(nl.n, ansi.FG_GREEN), fmt.sbprint(&sb))
 			}
 			if len(file_to_lines) > 2 && i < len(file_to_lines) - 1 {
 				fmt.println()
