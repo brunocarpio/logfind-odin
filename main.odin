@@ -143,38 +143,46 @@ delete_nlines :: proc(nlines: []N_Line) {
 	delete(nlines)
 }
 
+get_file_names :: proc(file_arg: []string) -> (filenames: []string, err: os.Error) {
+	if len(file_arg) > 0 {
+		// filenames = expand_patterns(file_arg) or_return // TODO: enhance glob performance
+		return slice.clone(file_arg)
+	} else {
+		patterns := get_file_lines(".logfind") or_return
+		defer delete(patterns)
+
+		filenames = expand_patterns(patterns) or_return
+	}
+	return
+}
+
 main :: proc() {
 	Options :: struct {
-		is_or:    bool `args:"name=o" usage:"Match any of word instead of all words"`,
-		overflow: [dynamic]string `usage:"Words to search for"`,
+		is_or:    bool `args:"short=o" usage:"Match any of word instead of all words"`,
+		pattern:  [dynamic]string `args:"short=e" usage:"Pattern to search for"`,
+		overflow: [dynamic]string `args:"short=f" usage:"Search for words in each FILE if empty it will read .logfind"`,
 	}
 	opt: Options
 
 	flags.parse_or_exit(&opt, os.args, .Unix)
 
+	defer delete(opt.pattern)
 	defer delete(opt.overflow)
 
 	is_tty := os.is_tty(os.stdout)
 
-	patterns, filenames: []string
+	filenames: []string
 	file_to_lines: map[string][]N_Line
 	err: os.Error
 
-	patterns, err = get_file_lines(".logfind")
+	filenames, err = get_file_names(opt.overflow[:])
 	if err != nil {
-		fmt.eprintln("error reading logfind file:", err)
-		os.exit(1)
-	}
-	defer delete(patterns)
-
-	filenames, err = expand_patterns(patterns)
-	if err != nil {
-		fmt.eprintln("error expanding pattern glob:", err)
+		fmt.eprintln("error reading parsing files:", err)
 		os.exit(1)
 	}
 	defer delete(filenames)
 
-	file_to_lines, err = map_file_to_lines(filenames, opt.overflow[:], opt.is_or)
+	file_to_lines, err = map_file_to_lines(filenames, opt.pattern[:], opt.is_or)
 	if err != nil {
 		fmt.eprintln("error matching lines:", err)
 		os.exit(1)
