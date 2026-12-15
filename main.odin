@@ -11,7 +11,7 @@ HL_COLOR :: ansi.BOLD + ";" + ansi.FG_COLOR_24_BIT + ";255;51;51"
 
 N_Line :: struct {
 	n: int, // line number
-	s: string, // deallocate TODO
+	s: string, // line string
 }
 
 color :: proc(text: any, codes: string, allocator := context.temp_allocator) -> string {
@@ -27,15 +27,8 @@ color :: proc(text: any, codes: string, allocator := context.temp_allocator) -> 
 	)
 }
 
-get_file_lines :: proc(
-	filename: string,
-	allocator := context.allocator,
-	loc := #caller_location,
-) -> (
-	lines: []string,
-	err: os.Error,
-) {
-	data := os.read_entire_file(filename, allocator, loc) or_return
+get_file_lines :: proc(filename: string) -> (lines: []string, err: os.Error) {
+	data := os.read_entire_file(filename, context.temp_allocator) or_return
 	lines = strings.split_lines(string(data))
 	return
 }
@@ -48,7 +41,7 @@ expand_patterns :: proc(patterns: []string) -> (file_matches: []string, err: os.
 			continue
 		}
 
-		matches := os.glob(p) or_return
+		matches := os.glob(p, context.temp_allocator) or_return
 
 		for m in matches {
 			trimmed := strings.trim_space(m)
@@ -118,6 +111,8 @@ main :: proc() {
 
 	flags.parse_or_exit(&opt, os.args, .Unix)
 
+	defer delete(opt.overflow)
+
 	patterns, file_matches: []string
 	err: os.Error
 
@@ -155,6 +150,7 @@ main :: proc() {
 
 			for nl in n_lines {
 				fmt.printfln("%s: %s", color(nl.n, ansi.FG_GREEN), nl.s)
+				delete(nl.s)
 			}
 		}
 	}
