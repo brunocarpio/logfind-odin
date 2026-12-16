@@ -33,9 +33,13 @@ process_file :: proc(
 
 	start: int
 
-	line_number := 1
-
 	total_lines := bytes.count(file_bytes, newline_b)
+
+	pattern_bytes := make([dynamic][]u8, 0, len(patterns), allocator)
+	for p in patterns {
+		pattern_b := transmute([]u8)(p)
+		append(&pattern_bytes, pattern_b)
+	}
 
 	if is_tty {
 		fmt.println(ansi.color(filename, ansi.FG_MAGENTA, allocator))
@@ -43,18 +47,22 @@ process_file :: proc(
 
 	sb := strings.builder_make(allocator)
 
-	for line_number < total_lines + 1 {
+	for line_number := 0; line_number < total_lines; line_number += 1 {
 		idx := bytes.index(file_bytes[start:], newline_b)
 
 		line_bytes := file_bytes[start:start + idx]
 
+		start += idx + 1
+
+		if len(line_bytes) == 0 {
+			continue
+		}
+
 		count: int
 
-		pattern_loop: for pattern in patterns {
-			pattern_b := transmute([]u8)(pattern)
-
-			if !bytes.contains(line_bytes, pattern_b) {
-				continue pattern_loop
+		for p in pattern_bytes {
+			if !bytes.contains(line_bytes, p) {
+				continue
 			}
 
 			count += 1
@@ -81,16 +89,13 @@ process_file :: proc(
 
 				fmt.printfln(
 					"%s:%s",
-					ansi.color(line_number, ansi.FG_GREEN, allocator),
+					ansi.color(line_number + 1, ansi.FG_GREEN, allocator),
 					fmt.sbprint(&sb),
 				)
 			} else {
 				fmt.printfln("%s:%s", filename, line_bytes)
 			}
 		}
-
-		start += idx + 1
-		line_number += 1
 	}
 }
 
