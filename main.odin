@@ -12,24 +12,73 @@ HL_COLOR :: ansi.BOLD + ";" + ansi.FG_COLOR_24_BIT + ";255;51;51"
 N_Line :: struct {
 	n: int, // line number
 	s: string, // line string
-	w: []string, // line words matching
 }
 
-get_file_lines :: proc(filename: string) -> (lines: []string, err: os.Error) {
-	data := os.read_entire_file(filename, context.temp_allocator) or_return
-	lines = strings.split_lines(string(data))
+get_entire_file :: proc(
+	filename: string,
+	allocator := context.allocator,
+) -> (
+	b: []u8,
+	err: os.Error,
+) {
+	b = os.read_entire_file(filename, allocator) or_return
 	return
 }
 
-expand_patterns :: proc(patterns: []string) -> (file_matches: []string, err: os.Error) {
-	tmp_array := make([dynamic]string, context.temp_allocator)
+filter_matching_lines :: proc(
+	b: []u8,
+	patterns: []string,
+	is_or: bool,
+	allocator := context.allocator,
+) -> (
+	nlines: []N_Line,
+) {
+	tmp_array := make([dynamic]N_Line, allocator)
+
+	sb := strings.builder_make(0, len(b), allocator)
+	strings.write_bytes(&sb, b)
+
+	lines := strings.split_lines(fmt.sbprint(&sb), allocator)
+
+	for line, i in lines {
+		count: int
+		for p in patterns {
+			if strings.contains(line, p) {
+				count += 1
+			}
+		}
+		ok := false
+
+		if is_or && count > 0 {
+			ok = true
+		}
+		if !is_or && count == len(patterns) {
+			ok = true
+		}
+		if ok {
+			append(&tmp_array, N_Line{n = i + 1, s = line})
+		}
+	}
+
+	nlines = slice.clone(tmp_array[:], allocator)
+	return
+}
+
+expand_patterns :: proc(
+	patterns: []string,
+	allocator := context.allocator,
+) -> (
+	file_matches: []string,
+	err: os.Error,
+) {
+	tmp_array := make([dynamic]string, allocator)
 
 	for p in patterns {
 		if len(p) == 0 {
 			continue
 		}
 
-		matches := os.glob(p, context.temp_allocator) or_return
+		matches := os.glob(p, allocator) or_return
 
 		for m in matches {
 			trimmed := strings.trim_space(m)
@@ -39,70 +88,35 @@ expand_patterns :: proc(patterns: []string) -> (file_matches: []string, err: os.
 		}
 	}
 
-	file_matches = slice.clone(tmp_array[:])
+	file_matches = slice.clone(tmp_array[:], allocator)
 
 	return
 }
 
-lines_contain_cond :: proc(lines: []string, words: []string, is_or: bool) -> []N_Line {
-	res := make([dynamic]N_Line, context.temp_allocator)
-
-	outer: for line, i in lines {
-		c := !is_or
-
-		words_found := make([dynamic]string, context.temp_allocator)
-
-		for w in words {
-			found := strings.contains(line, w)
-			if found {
-				append(&words_found, w)
-			}
-
-			if is_or {
-				c = c || found
-			} else {
-				c = c && found
-				if !c {
-					continue outer
-				}
-			}
-		}
-
-		if is_or && !c {
-			continue outer
-		}
-
-		nl := N_Line {
-			n = i + 1,
-			s = line,
-			w = slice.clone(words_found[:]),
-		}
-
-		append(&res, nl)
-	}
-
-	return slice.clone(res[:])
-}
-
-print_results :: proc(file_to_lines: map[string][]N_Line, is_tty: bool) {
+print_results :: proc(
+	m: map[string][]N_Line,
+	patterns: []string,
+	is_tty: bool,
+	allocator := context.allocator,
+) {
 	i: int
 
-	for filename, nlines in file_to_lines {
+	for filename, nlines in m {
 		if is_tty {
-			fmt.println(ansi.color(filename, ansi.FG_MAGENTA))
+			fmt.println(ansi.color(filename, ansi.FG_MAGENTA, allocator))
+
 			for nl in nlines {
-				sb := strings.builder_make()
-				defer strings.builder_destroy(&sb)
+				sb := strings.builder_make(0, len(nl.s), allocator)
 
 				strings.write_string(&sb, nl.s)
 
-				for w in nl.w {
+				for w in patterns {
 					strings.builder_replace_all(&sb, w, ansi.color(w, HL_COLOR))
 				}
 
-				fmt.printfln("%s:%s", ansi.color(nl.n, ansi.FG_GREEN), fmt.sbprint(&sb))
+				fmt.printfln("%s:%s", ansi.color(nl.n, ansi.FG_GREEN, allocator), fmt.sbprint(&sb))
 			}
-			if len(file_to_lines) > 2 && i < len(file_to_lines) - 1 {
+			if len(m) > 2 && i < len(m) - 1 {
 				fmt.println()
 			}
 		} else {
@@ -114,44 +128,47 @@ print_results :: proc(file_to_lines: map[string][]N_Line, is_tty: bool) {
 	}
 }
 
-map_file_to_lines :: proc(
+get_filename_nlines :: proc(
 	filenames: []string,
 	words: []string,
 	is_or: bool,
+	allocator := context.allocator,
 ) -> (
-	file_to_lines: map[string][]N_Line,
+	m: map[string][]N_Line,
 	err: os.Error,
 ) {
 	for f in filenames {
-		l := get_file_lines(f) or_return
-		defer delete(l)
+		b := get_entire_file(f, allocator) or_return
 
-		nlines := lines_contain_cond(l, words, is_or)
+		nlines := filter_matching_lines(b, words, is_or, allocator)
 
 		if len(nlines) > 0 {
-			file_to_lines[f] = nlines
+			m[f] = nlines
 		}
 	}
 
 	return
 }
 
-delete_nlines :: proc(nlines: []N_Line) {
-	for nl in nlines {
-		delete(nl.w)
-	}
-	delete(nlines)
-}
-
-get_file_names :: proc(file_arg: []string) -> (filenames: []string, err: os.Error) {
+get_file_names :: proc(
+	file_arg: []string,
+	allocator := context.allocator,
+) -> (
+	filenames: []string,
+	err: os.Error,
+) {
 	if len(file_arg) > 0 {
 		// filenames = expand_patterns(file_arg) or_return // TODO: enhance glob performance
 		return slice.clone(file_arg)
 	} else {
-		patterns := get_file_lines(".logfind") or_return
-		defer delete(patterns)
+		log_file_b := get_entire_file(".logfind", allocator) or_return
 
-		filenames = expand_patterns(patterns) or_return
+		sb := strings.builder_make(0, len(log_file_b), allocator)
+		strings.write_bytes(&sb, log_file_b)
+
+		patterns := strings.split_lines(fmt.sbprint(&sb), allocator)
+
+		filenames = expand_patterns(patterns, allocator) or_return
 	}
 	return
 }
@@ -172,7 +189,7 @@ main :: proc() {
 	is_tty := os.is_tty(os.stdout)
 
 	filenames: []string
-	file_to_lines: map[string][]N_Line
+	filename_nlines: map[string][]N_Line
 	err: os.Error
 
 	filenames, err = get_file_names(opt.overflow[:])
@@ -182,16 +199,12 @@ main :: proc() {
 	}
 	defer delete(filenames)
 
-	file_to_lines, err = map_file_to_lines(filenames, opt.pattern[:], opt.is_or)
+	filename_nlines, err = get_filename_nlines(filenames, opt.pattern[:], opt.is_or)
 	if err != nil {
 		fmt.eprintln("error matching lines:", err)
 		os.exit(1)
 	}
-	defer delete(file_to_lines)
+	defer delete(filename_nlines)
 
-	print_results(file_to_lines, is_tty)
-
-	for f, nlines in file_to_lines {
-		delete_nlines(nlines)
-	}
+	print_results(filename_nlines, opt.pattern[:], is_tty)
 }
