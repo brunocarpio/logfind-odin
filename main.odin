@@ -6,13 +6,9 @@ import "core:os"
 import "core:slice"
 import "core:strings"
 import "core:terminal/ansi"
+import "core:bytes"
 
 HL_COLOR :: ansi.BOLD + ";" + ansi.FG_COLOR_24_BIT + ";255;51;51"
-
-N_Line :: struct {
-	n: int, // line number
-	s: string, // line string
-}
 
 get_entire_file :: proc(
 	filename: string,
@@ -25,43 +21,77 @@ get_entire_file :: proc(
 	return
 }
 
-filter_matching_lines :: proc(
-	b: []u8,
+process_file :: proc(
+	filename: string,
+	file_bytes: []u8,
 	patterns: []string,
 	is_or: bool,
+	is_tty: bool,
 	allocator := context.allocator,
-) -> (
-	nlines: []N_Line,
 ) {
-	tmp_array := make([dynamic]N_Line, allocator)
+	newline_b: u8 = 10 // new_line byte
 
-	sb := strings.builder_make(0, len(b), allocator)
-	strings.write_bytes(&sb, b)
+	start: int
 
-	lines := strings.split_lines(fmt.sbprint(&sb), allocator)
+	line_number := 1
 
-	for line, i in lines {
+	total_lines := slice.count(file_bytes, newline_b)
+
+	if is_tty {
+		fmt.println(ansi.color(filename, ansi.FG_MAGENTA, allocator), total_lines)
+	}
+
+	sb := strings.builder_make(allocator)
+
+	for line_number < total_lines + 1 {
+		idx, _ := slice.linear_search(file_bytes[start:], newline_b)
+
+		line_bytes := file_bytes[start:start + idx]
+
 		count: int
-		for p in patterns {
-			if strings.contains(line, p) {
-				count += 1
+
+		pattern_loop: for pattern in patterns {
+			pattern_b := transmute([]u8)(pattern)
+
+			if !bytes.contains(line_bytes, pattern_b) {
+				continue pattern_loop
 			}
+
+			count += 1
 		}
+
 		ok := false
 
 		if is_or && count > 0 {
 			ok = true
 		}
+
 		if !is_or && count == len(patterns) {
 			ok = true
 		}
-		if ok {
-			append(&tmp_array, N_Line{n = i + 1, s = line})
-		}
-	}
 
-	nlines = slice.clone(tmp_array[:], allocator)
-	return
+		if ok {
+			if is_tty {
+				strings.builder_reset(&sb)
+				strings.write_bytes(&sb, line_bytes)
+
+				for pattern in patterns {
+					strings.builder_replace_all(&sb, pattern, ansi.color(pattern, HL_COLOR))
+				}
+
+				fmt.printfln(
+					"%s:%s",
+					ansi.color(line_number, ansi.FG_GREEN, allocator),
+					fmt.sbprint(&sb),
+				)
+			} else {
+				fmt.printfln("%s:%s", filename, line_bytes)
+			}
+		}
+
+		start += idx + 1
+		line_number += 1
+	}
 }
 
 expand_patterns :: proc(
@@ -89,63 +119,6 @@ expand_patterns :: proc(
 	}
 
 	file_matches = slice.clone(tmp_array[:], allocator)
-
-	return
-}
-
-print_results :: proc(
-	m: map[string][]N_Line,
-	patterns: []string,
-	is_tty: bool,
-	allocator := context.allocator,
-) {
-	i: int
-
-	for filename, nlines in m {
-		if is_tty {
-			fmt.println(ansi.color(filename, ansi.FG_MAGENTA, allocator))
-
-			for nl in nlines {
-				sb := strings.builder_make(0, len(nl.s), allocator)
-
-				strings.write_string(&sb, nl.s)
-
-				for w in patterns {
-					strings.builder_replace_all(&sb, w, ansi.color(w, HL_COLOR))
-				}
-
-				fmt.printfln("%s:%s", ansi.color(nl.n, ansi.FG_GREEN, allocator), fmt.sbprint(&sb))
-			}
-			if len(m) > 2 && i < len(m) - 1 {
-				fmt.println()
-			}
-		} else {
-			for nl in nlines {
-				fmt.printfln("%s:%s", filename, nl.s)
-			}
-		}
-		i += 1
-	}
-}
-
-get_filename_nlines :: proc(
-	filenames: []string,
-	words: []string,
-	is_or: bool,
-	allocator := context.allocator,
-) -> (
-	m: map[string][]N_Line,
-	err: os.Error,
-) {
-	for f in filenames {
-		b := get_entire_file(f, allocator) or_return
-
-		nlines := filter_matching_lines(b, words, is_or, allocator)
-
-		if len(nlines) > 0 {
-			m[f] = nlines
-		}
-	}
 
 	return
 }
@@ -189,7 +162,6 @@ main :: proc() {
 	is_tty := os.is_tty(os.stdout)
 
 	filenames: []string
-	filename_nlines: map[string][]N_Line
 	err: os.Error
 
 	filenames, err = get_file_names(opt.overflow[:])
@@ -197,14 +169,14 @@ main :: proc() {
 		fmt.eprintln("error reading parsing files:", err)
 		os.exit(1)
 	}
-	defer delete(filenames)
 
-	filename_nlines, err = get_filename_nlines(filenames, opt.pattern[:], opt.is_or)
-	if err != nil {
-		fmt.eprintln("error matching lines:", err)
-		os.exit(1)
+	for filename in filenames {
+		file_bytes, err := get_entire_file(filename, context.allocator)
+		if err != nil {
+			fmt.eprintfln("error reading %s: %v", filename, err)
+			os.exit(1)
+		}
+
+		process_file(filename, file_bytes, opt.pattern[:], opt.is_or, is_tty)
 	}
-	defer delete(filename_nlines)
-
-	print_results(filename_nlines, opt.pattern[:], is_tty)
 }
