@@ -29,22 +29,22 @@ process_file :: proc(
 	is_tty: bool,
 	allocator := context.allocator,
 ) {
-	newline_b: u8 = 10 // new_line byte
+	newline_b: []u8 = {10} // new_line byte
 
 	start: int
 
 	line_number := 1
 
-	total_lines := slice.count(file_bytes, newline_b)
+	total_lines := bytes.count(file_bytes, newline_b)
 
 	if is_tty {
-		fmt.println(ansi.color(filename, ansi.FG_MAGENTA, allocator), total_lines)
+		fmt.println(ansi.color(filename, ansi.FG_MAGENTA, allocator))
 	}
 
 	sb := strings.builder_make(allocator)
 
 	for line_number < total_lines + 1 {
-		idx, _ := slice.linear_search(file_bytes[start:], newline_b)
+		idx := bytes.index(file_bytes[start:], newline_b)
 
 		line_bytes := file_bytes[start:start + idx]
 
